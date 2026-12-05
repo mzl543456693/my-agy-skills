@@ -22,14 +22,14 @@
 
 **Windows (PowerShell)：**
 ```powershell
-git clone <你的仓库地址> "$env:USERPROFILE\my-agy-skills"
+git clone https://github.com/mzl543456693/my-agy-skills.git "$env:USERPROFILE\my-agy-skills"
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.gemini\config\skills" | Out-Null
 Copy-Item -Recurse -Force "$env:USERPROFILE\my-agy-skills\skills\*" "$env:USERPROFILE\.gemini\config\skills\"
 ```
 
 **macOS / Linux：**
 ```bash
-git clone <你的仓库地址> ~/my-agy-skills
+git clone https://github.com/mzl543456693/my-agy-skills.git ~/my-agy-skills
 mkdir -p ~/.gemini/config/skills
 cp -r ~/my-agy-skills/skills/* ~/.gemini/config/skills/
 ```
