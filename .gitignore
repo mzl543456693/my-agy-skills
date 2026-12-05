@@ -1,0 +1,24 @@
+# Secrets & environment files
+.env
+.env.*
+*.key
+*.pem
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+
+# Large 3D / media build artifacts (keep skills lightweight)
+*.blend
+*.blend1
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.mtl
+*.vrm
+*.zip
+__pycache__/
+*.pyc
