@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2D 溪流水面 · 交互式原理演示</title>
+<style>
+  :root {
+    --bg: #0e171a;
+    --panel: #152328;
+    --panel-border: #273c42;
+    --text: #e3efeb;
+    --muted: #8ea9a1;
+    --accent: #63d2b4;
+    --accent-dim: #1d3c37;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 20px 3.5vw 14px;
+    flex-wrap: wrap;
+  }
+  small {
+    display: block;
+    letter-spacing: 2.5px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  h1 {
+    margin: 4px 0 0;
+    font-size: 24px;
+    font-weight: 600;
+  }
+  .meta-pill {
+    border: 1px solid var(--panel-border);
+    background: var(--panel);
+    padding: 7px 13px;
+    border-radius: 999px;
+    color: #b4dfd0;
+    font-size: 12px;
+  }
+  main {
+    margin: 0 3.5vw 28px;
+  }
+  #scene {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    aspect-ratio: 16 / 9;
+    background: #6c8754;
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.45);
+    border: 1px solid var(--panel-border);
+  }
+  #scene canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #view {
+    cursor: crosshair;
+  }
+  #fg {
+    pointer-events: none;
+  }
+  .hud-hint {
+    position: absolute;
+    left: 18px;
+    bottom: 14px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(12, 22, 26, 0.55);
+    backdrop-filter: blur(6px);
+    color: #edf7f3;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .hud-stats {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(12, 22, 26, 0.62);
+    backdrop-filter: blur(6px);
+    color: #9be0c8;
+    font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
+    pointer-events: none;
+  }
+  #error {
+    display: none;
+    position: absolute;
+    inset: 0;
+    padding: 36px;
+    background: rgba(14, 23, 26, 0.92);
+    color: #ffddaa;
+    font-size: 15px;
+  }
+  .controls {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  button, select {
+    background: #1d3136;
+    color: var(--text);
+    border: 1px solid #355057;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  button:hover, select:hover {
+    border-color: var(--accent);
+  }
+  label.slider {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  label.slider input[type="range"] {
+    width: 100px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chips-title {
+    color: var(--muted);
+    font-size: 12px;
+    margin-right: 2px;
+  }
+  .chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid #314b52;
+    background: #17272c;
+    color: #93afa7;
+    user-select: none;
+  }
+  .chip.on {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #e4fff6;
+  }
+  .notes {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--panel-border);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .notes b {
+    color: #cfe4dc;
+    font-weight: 500;
+  }
+  @media (max-width: 720px) {
+    h1 { font-size: 20px; }
+    .meta-pill { display: none; }
+    .hud-stats { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>2D WATER SHADER STUDY · INTERACTIVE DEMO</small>
+    <h1>浅溪流水 · 8 步单像素着色器交互演示</h1>
+  </div>
+  <span class="meta-pill">实时 WebGL · 0.35× 低分复用 · 零外部依赖</span>
+</header>
+
+<main>
+  <div id="scene">
+    <canvas id="bed"></canvas>
+    <canvas id="view"></canvas>
+    <canvas id="fg"></canvas>
+    <div class="hud-hint">点击水面任意位置泛起涟漪 · 试着开关下方各图层感受差异</div>
+    <div class="hud-stats" id="stats">初始化…</div>
+    <div id="error"></div>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <button id="pause">暂停</button>
+      <select id="quality" aria-label="渲染质量">
+        <option value="0.35">节能 · 35% 分辨率 / 30 Hz（视频方案）</option>
+        <option value="0.65">均衡 · 65% 分辨率 / 60 Hz</option>
+        <option value="1">精细 · 100% 分辨率 / 60 Hz</option>
+      </select>
+      <select id="debugMode" aria-label="调试视图">
+        <option value="0">视图：完整水面效果</option>
+        <option value="1">调试：河道 (s, v) 棋盘格（看弯道与窄快宽慢）</option>
+        <option value="2">调试：控制图 · 水深（浅→深）</option>
+        <option value="3">调试：控制图 · 岸边与石头距离场</option>
+        <option value="4">调试：控制图 · 石头迎水面淡化区</option>
+      </select>
+      <label class="slider">流速 <input id="speed" type="range" min="0" max="2.2" step="0.05" value="1.0"></label>
+      <label class="slider">波光 <input id="light" type="range" min="0" max="2" step="0.05" value="1.0"></label>
+      <label class="slider">折射 <input id="refract" type="range" min="0" max="2" step="0.05" value="1.0"></label>
+    </div>
+
+    <div class="chips" id="layerChips">
+      <span class="chips-title">图层开关：</span>
+      <button class="chip on" data-layer="tint">1. 水色水深</button>
+      <button class="chip on" data-layer="sky">2. 256² 天空倒影</button>
+      <button class="chip on" data-layer="refract">3. 两层波纹折射</button>
+      <button class="chip on" data-layer="sparkle">4. 峰值波光</button>
+      <button class="chip on" data-layer="caustic">5. Voronoi 焦散</button>
+      <button class="chip on" data-layer="foam">6. 岸线与石头泡沫</button>
+      <button class="chip on" data-layer="rockfade">7. 石头迎水面淡化</button>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>已实现流程：</b>静态干河床与前景垫脚石分层 → CPU 预烘焙河道弧长坐标（含窄快宽慢流速加权）与欧氏岸距/水深/迎水面控制图 → 单个片元着色器内完成 <b>水色深度 + 256×256 天空倒影 + 512×512 两层噪声折射 + 浅水 Voronoi 焦散 + 最高峰值波光 + 岸边/河心石头泡沫 + 点击涟漪</b>。<br>
+    参考：迷有事《如何制作2d水面，并保持高性能》及配套工程文档 <code>Unity-2D水面原理与制作.md</code>（程序自制场景，无外部素材）。
+  </div>
+</main>
+
+<script id="frag" type="x-shader/x-fragment">
+precision highp float;
+
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_speed;
+uniform float u_light;
+uniform float u_refract;
+uniform float u_debug;
+uniform vec4 u_flagsA; // x:tint, y:sky, z:refract, w:sparkle
+uniform vec4 u_flagsB; // x:caustic, y:foam, z:rockfade, w:unused
+uniform vec4 u_rings[6];
+
+uniform sampler2D u_bed;
+uniform sampler2D u_ctrl;  // R:depth(0=浅,1=深), G:shoreDist(0=岸/石边,1=远), B:rockFade(0=迎水面淡掉,1=正常), A:waterMask
+uniform sampler2D u_flow;  // RG:16-bit arc-length flowS, B:centered flowV, A:localSpeedNorm
+uniform sampler2D u_noise; // 512x512 seamless RGB noise
+uniform sampler2D u_sky;   // 256x256 seamless sky reflection
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+// Voronoi edge distance: "离两个点一样远 = 网格"
+float voronoiEdge(vec2 p, float t) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      float h1 = hash21(i + g);
+      float h2 = hash21(i + g + 19.37);
+      vec2 o = 0.5 + 0.36 * sin(t * 0.75 + 6.28318 * vec2(h1, h2));
+      float d = length(g + o - f);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+      } else if (d < d2) {
+        d2 = d;
+      }
+    }
+  }
+  return d2 - d1;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_res;
+  uv.y = 1.0 - uv.y;
+
+  vec4 ctrl = texture2D(u_ctrl, uv);
+  float waterMask = ctrl.a;
+  if (waterMask < 0.01) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+
+  float depth = ctrl.r;
+  float shoreDist = ctrl.g;
+  float rockFade = mix(1.0, ctrl.b, u_flagsB.z);
+
+  vec4 flow = texture2D(u_flow, uv);
+  // Decode 16-bit arc-length flowS (0..18 tiles along river)
+  float flowS = (flow.r + flow.g / 255.0) * 18.0;
+  // Centered cross-river coordinate (-3.5 .. +3.5 tiles)
+  float flowV = (flow.b - 0.5) * 7.0;
+  float localSpeedNorm = flow.a;
+
+  // --- Debug views ---
+  if (u_debug > 0.5) {
+    if (u_debug < 1.5) {
+      // Checkerboard along animated (flowS, flowV)
+      float sAnim = flowS - u_time * u_speed * 0.85;
+      float chk = mod(floor(sAnim * 2.0) + floor(flowV * 2.0), 2.0);
+      vec3 c = mix(vec3(0.12, 0.32, 0.42), vec3(0.75, 0.94, 0.88), chk);
+      c = mix(c, vec3(1.0, 0.65, 0.25), localSpeedNorm * 0.28);
+      gl_FragColor = vec4(c, waterMask * 0.92);
+      return;
+    } else if (u_debug < 2.5) {
+      vec3 c = mix(vec3(0.78, 0.96, 0.88), vec3(0.04, 0.20, 0.36), depth);
+      gl_FragColor = vec4(c, waterMask);
+      return;
+    } else if (u_debug < 3.5) {
+      vec3 c = mix(vec3(1.0, 0.35, 0.22), vec3(0.10, 0.55, 0.68), shoreDist);
+      gl_FragColor = vec4(c, waterMask);
+      return;
+    } else {
+      vec3 c = mix(vec3(1.0, 0.24, 0.24), vec3(0.16, 0.48, 0.54), ctrl.b);
+      gl_FragColor = vec4(c, waterMask);
+      return;
+    }
+  }
+
+  float t = u_time * u_speed;
+
+  // 1. River-aligned coordinates with subtle organic domain warp
+  vec2 riverUV = vec2(flowS, flowV);
+  vec2 warp = (texture2D(u_noise, riverUV * 0.14 - vec2(t * 0.10, 0.0)).rg - 0.5) * 0.26;
+  vec2 p = riverUV + warp * rockFade;
+
+  // 2. Two-layer 512x512 noise -> water surface slope (for refraction & sky distortion)
+  vec2 uvA = p * vec2(0.32, 0.42) - vec2(t * 0.24, t * 0.03);
+  vec2 uvB = p * vec2(0.55, 0.68) - vec2(t * 0.34, -t * 0.04);
+  vec3 nA = texture2D(u_noise, uvA).rgb;
+  vec3 nB = texture2D(u_noise, uvB).rgb;
+
+  vec2 waveSlope = (nA.rg - 0.5) * 0.65 + (nB.gb - 0.5) * 0.55;
+  waveSlope *= (0.35 + 0.65 * rockFade);
+
+  // Interactive click ripples (contribute both to slope and highlight)
+  float rippleHighlight = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec4 r = u_rings[i];
+    float age = u_time - r.z;
+    if (r.w > 0.01 && age >= 0.0 && age < 3.2) {
+      vec2 diff = (uv - r.xy) * vec2(1.7778, 1.0);
+      float dist = length(diff);
+      float wave = sin(dist * 150.0 - age * 11.5)
+                 * exp(-abs(dist - age * 0.11) * 52.0)
+                 * exp(-age * 1.05) * r.w;
+      vec2 dir = dist > 0.0001 ? diff / dist : vec2(0.0);
+      waveSlope += dir * wave * 0.45;
+      rippleHighlight += max(0.0, wave) * 0.42;
+    }
+  }
+
+  // 3. Real Stage 2 Riverbed Refraction (damped near banks & rocks so dry land never bleeds in)
+  float shoreDamp = smoothstep(0.0, 0.38, shoreDist);
+  vec2 refractOffset = waveSlope * 0.0095 * u_refract * u_flagsA.z * shoreDamp;
+  vec2 bedUV = clamp(uv + refractOffset, 0.001, 0.999);
+  vec3 bedColor = texture2D(u_bed, bedUV).rgb;
+
+  // 4. Underwater Voronoi Caustics (stronger in shallow water, added onto riverbed before water tint)
+  float caustic = 0.0;
+  if (u_flagsB.x > 0.5) {
+    float vEdge = voronoiEdge(p * vec2(1.35, 1.55) - vec2(t * 0.55, 0.0), u_time * (0.4 + 0.6 * u_speed));
+    float net = 1.0 - smoothstep(0.02, 0.13, vEdge);
+    float shallowWeight = 1.0 - smoothstep(0.05, 0.88, depth);
+    caustic = net * shallowWeight * (0.45 + 0.55 * rockFade);
+  }
+  vec3 litBed = bedColor + vec3(0.76, 0.97, 0.95) * caustic * 0.30;
+
+  // 5. Water Color & Depth Absorption (shallow = transparent turquoise-green, deep = rich dark teal)
+  vec3 shallowCol = vec3(0.24, 0.66, 0.64);
+  vec3 deepCol    = vec3(0.05, 0.25, 0.36);
+  vec3 waterTint  = mix(shallowCol, deepCol, smoothstep(0.0, 1.0, depth));
+  float opacity   = mix(0.24, 0.70, smoothstep(0.0, 1.0, depth)) * u_flagsA.x;
+  vec3 waterRGB   = mix(litBed, waterTint, opacity);
+
+  // 6. 256x256 Sky Reflection (distorted by waveSlope, more visible in deeper water)
+  if (u_flagsA.y > 0.5) {
+    vec2 skyUV = uv * vec2(1.35, 1.15) + waveSlope * 0.08 + vec2(u_time * 0.006, 0.0);
+    vec3 skyCol = texture2D(u_sky, skyUV).rgb;
+    float skyFactor = mix(0.10, 0.28, depth);
+    waterRGB = mix(waterRGB, waterRGB + skyCol * 0.55, skyFactor);
+  }
+
+  // 7. Peak-only Sparkles & Flow Streaks (only the highest peaks light up; faded on rock upstream)
+  if (u_flagsA.w > 0.5) {
+    float nC = texture2D(u_noise, p * vec2(0.95, 1.15) - vec2(t * 0.42, 0.0)).r;
+    float combined = nA.r * 0.46 + nB.g * 0.34 + nC * 0.20;
+    float peak = smoothstep(0.73, 0.86, combined);
+    float streak = smoothstep(0.68, 0.85, nA.b * 0.55 + nB.r * 0.45) * 0.32;
+    vec3 sparkleCol = vec3(0.95, 0.99, 0.96);
+    waterRGB += sparkleCol * (peak * 0.95 + streak * 0.55) * u_light * rockFade;
+  }
+  waterRGB += vec3(0.86, 0.97, 1.0) * rippleHighlight;
+
+  // 8. Shoreline & Mid-River Rock Contact Foam + Subtle Downstream Wake
+  if (u_flagsB.y > 0.5) {
+    float foamNoise = texture2D(u_noise, p * vec2(0.85, 1.05) - vec2(t * 0.38, 0.0)).r;
+    float foamBand = 1.0 - smoothstep(0.0, 0.28, shoreDist);
+    float crispRim = 1.0 - smoothstep(0.0, 0.085, shoreDist);
+    float foam = clamp(foamBand * mix(0.32, 1.0, foamNoise) + crispRim * 0.55, 0.0, 1.0);
+    // Subtle trailing foam in faster narrow sections
+    float rapidFoam = smoothstep(0.76, 0.92, nB.b) * localSpeedNorm * 0.22 * rockFade;
+    foam = clamp(foam + rapidFoam, 0.0, 1.0);
+    waterRGB = mix(waterRGB, vec3(0.93, 0.98, 0.97), foam * 0.82);
+  }
+
+  gl_FragColor = vec4(waterRGB, waterMask);
+}
+</script>
+
+<script>
+'use strict';
+
+// Logical world canvas size
+const W = 1280, H = 720;
+const CW = 640, CH = 360; // Control & flow map baking resolution
+
+const bedCanvas = document.getElementById('bed');
+const viewCanvas = document.getElementById('view');
+const fgCanvas = document.getElementById('fg');
+bedCanvas.width = W; bedCanvas.height = H;
+fgCanvas.width = W; fgCanvas.height = H;
+
+const bc = bedCanvas.getContext('2d');
+const fc = fgCanvas.getContext('2d');
+
+// Deterministic PRNG
+let seed = 20261209;
+function rand() {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+// --- 1. River Centerline & Varying Width (narrow fast chute -> wide slow pool -> S-bend) ---
+function centerY(x) {
+  const u = x / W;
+  return H * (0.50 + 0.165 * Math.sin(u * 5.6 - 0.85) + 0.045 * Math.sin(u * 11.4 + 0.6));
+}
+function halfWidth(x) {
+  const u = x / W;
+  // Narrow around u=0.35 (fast), wide around u=0.72 (slow pool)
+  return H * (0.145 - 0.042 * Math.sin(u * 6.28318 - 0.7) + 0.015 * Math.cos(u * 12.5));
+}
+
+// Sample spline points and integrate arc length with speed weighting (narrow = faster)
+const SPLINE_N = 320;
+const spline = [];
+{
+  let accWorldS = 0;
+  let accFlowS = 0;
+  for (let i = 0; i <= SPLINE_N; i++) {
+    const x = -40 + (W + 80) * (i / SPLINE_N);
+    const y = centerY(x);
+    const hw = halfWidth(x);
+    const baseHw = H * 0.145;
+    // Narrower => higher local speed => smaller ds_flow => faster visual flow
+    const localSpeed = Math.max(0.65, Math.min(1.65, Math.pow(baseHw / hw, 0.85)));
+    if (i > 0) {
+      const prev = spline[i - 1];
+      const ds = Math.hypot(x - prev.x, y - prev.y);
+      accWorldS += ds;
+      accFlowS += ds / localSpeed;
+    }
+    spline.push({ x, y, hw, localSpeed, worldS: accWorldS, flowS: accFlowS, tx: 1, ty: 0, nx: 0, ny: 1 });
+  }
+  for (let i = 0; i <= SPLINE_N; i++) {
+    const a = spline[Math.max(0, i - 1)];
+    const b = spline[Math.min(SPLINE_N, i + 1)];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    spline[i].tx = dx / len;
+    spline[i].ty = dy / len;
+    spline[i].nx = -spline[i].ty;
+    spline[i].ny = spline[i].tx;
+  }
+}
+
+// Stepping stones in the river (placed intentionally across narrow & wide sections)
+const riverRocks = [
+  { x: W * 0.22, y: centerY(W * 0.22) - 18, rx: 28, ry: 21 },
+  { x: W * 0.27, y: centerY(W * 0.27) + 26, rx: 22, ry: 17 },
+  { x: W * 0.42, y: centerY(W * 0.42) + 8,  rx: 32, ry: 23 },
+  { x: W * 0.56, y: centerY(W * 0.56) - 24, rx: 26, ry: 20 },
+  { x: W * 0.62, y: centerY(W * 0.62) + 32, rx: 35, ry: 25 },
+  { x: W * 0.78, y: centerY(W * 0.78) - 10, rx: 30, ry: 22 },
+  { x: W * 0.84, y: centerY(W * 0.84) + 30, rx: 20, ry: 15 },
+];
+
+// Helper to trace river polygon
+function traceRiver(ctx) {
+  ctx.beginPath();
+  for (let i = 0; i <= SPLINE_N; i++) {
+    const p = spline[i];
+    const px = p.x + p.nx * p.hw;
+    const py = p.y + p.ny * p.hw;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  for (let i = SPLINE_N; i >= 0; i--) {
+    const p = spline[i];
+    const px = p.x - p.nx * p.hw;
+    const py = p.y - p.ny * p.hw;
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+// --- 2. Paint Static Dry Riverbed (#bed) & Above-Water Foreground (#fg) ---
+function drawRock(ctx, x, y, rx, ry, isAboveWater) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Soft shadow
+  ctx.fillStyle = isAboveWater ? 'rgba(20, 42, 38, 0.34)' : 'rgba(28, 48, 36, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(5, 7, rx * 1.08, ry * 0.95, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Organic 8-gon stone body
+  const pts = [];
+  for (let j = 0; j < 8; j++) {
+    const a = (j / 8) * Math.PI * 2;
+    const jitter = 0.86 + 0.22 * ((Math.sin(x * 0.17 + j * 2.3) + 1) * 0.5);
+    pts.push([Math.cos(a) * rx * jitter, Math.sin(a) * ry * jitter]);
+  }
+  ctx.beginPath();
+  pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt[0], pt[1]) : ctx.lineTo(pt[0], pt[1]));
+  ctx.closePath();
+  ctx.fillStyle = isAboveWater ? '#9ba196' : '#8d9689';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#536258';
+  ctx.stroke();
+
+  // Sunlit top facet
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0] * 0.85, pts[0][1] * 0.85);
+  ctx.lineTo(pts[5][0] * 0.45, pts[5][1] * 0.45);
+  ctx.lineTo(pts[6][0] * 0.88, pts[6][1] * 0.88);
+  ctx.lineTo(pts[7][0] * 0.90, pts[7][1] * 0.90);
+  ctx.closePath();
+  ctx.fillStyle = isAboveWater ? '#ced0be' : '#b7bca9';
+  ctx.fill();
+  ctx.restore();
+}
+
+function paintScene() {
+  // Meadow ground
+  const grad = bc.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#7f9a5b');
+  grad.addColorStop(0.5, '#8ca664');
+  grad.addColorStop(1, '#718d52');
+  bc.fillStyle = grad;
+  bc.fillRect(0, 0, W, H);
+
+  // Grass tufts
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * W, y = rand() * H;
+    bc.fillStyle = ['#a7b870', '#6d8a4e', '#94ab67'][i % 3];
+    bc.globalAlpha = 0.34;
+    bc.fillRect(x, y, 2 + rand() * 5, 1 + rand() * 3);
+  }
+  bc.globalAlpha = 1;
+
+  // Sandy bank border + dry riverbed base
+  traceRiver(bc);
+  bc.lineWidth = 34;
+  bc.strokeStyle = '#c9ba8a';
+  bc.stroke();
+  bc.lineWidth = 14;
+  bc.strokeStyle = '#b4a87d';
+  bc.stroke();
+  bc.fillStyle = '#7c8f78';
+  bc.fill();
+
+  // Darker deep center trough & riverbed pebbles
+  bc.save();
+  traceRiver(bc);
+  bc.clip();
+  // Deep center shadow stroke
+  bc.beginPath();
+  spline.forEach((p, i) => i === 0 ? bc.moveTo(p.x, p.y) : bc.lineTo(p.x, p.y));
+  bc.lineCap = 'round';
+  bc.lineWidth = 120;
+  bc.strokeStyle = 'rgba(42, 68, 62, 0.38)';
+  bc.stroke();
+  bc.lineWidth = 58;
+  bc.strokeStyle = 'rgba(28, 52, 50, 0.36)';
+  bc.stroke();
+
+  // Pebbles & sand patches on riverbed (great for seeing refraction!)
+  for (let i = 0; i < 1600; i++) {
+    const idx = Math.floor(rand() * SPLINE_N);
+    const p = spline[idx];
+    const off = (rand() * 2 - 1) * p.hw * 0.96;
+    const px = p.x + p.nx * off;
+    const py = p.y + p.ny * off;
+    bc.fillStyle = ['#97a184', '#c5be9c', '#5b7268', '#a9ad8d', '#6e8373'][i % 5];
+    bc.beginPath();
+    bc.ellipse(px, py, 3 + rand() * 9, 2 + rand() * 5, rand() * Math.PI, 0, Math.PI * 2);
+    bc.fill();
+  }
+
+  // Submerged stones on riverbed (visible through refraction + caustics!)
+  for (let i = 0; i < 18; i++) {
+    const idx = 20 + Math.floor(rand() * (SPLINE_N - 40));
+    const p = spline[idx];
+    const off = (rand() * 2 - 1) * p.hw * 0.72;
+    drawRock(bc, p.x + p.nx * off, p.y + p.ny * off, 10 + rand() * 14, 8 + rand() * 10, false);
+  }
+  bc.restore();
+
+  // Bank rocks (on dry shore)
+  for (let i = 0; i < 38; i++) {
+    const idx = 10 + Math.floor(rand() * (SPLINE_N - 20));
+    const p = spline[idx];
+    const side = i % 2 === 0 ? 1 : -1;
+    const dist = p.hw + 8 + rand() * 26;
+    drawRock(bc, p.x + p.nx * side * dist, p.y + p.ny * side * dist, 10 + rand() * 16, 8 + rand() * 12, true);
+  }
+
+  // Mid-river stepping stones: underwater base on #bed, dry cap on #fg (above water!)
+  for (const r of riverRocks) {
+    // Slightly larger wet base in riverbed
+    bc.save();
+    bc.translate(r.x, r.y);
+    bc.fillStyle = 'rgba(32, 54, 48, 0.55)';
+    bc.beginPath();
+    bc.ellipse(3, 5, r.rx * 1.15, r.ry * 1.15, 0, 0, Math.PI * 2);
+    bc.fill();
+    bc.restore();
+
+    // Dry top cap above water layer
+    drawRock(fc, r.x, r.y - 2, r.rx * 0.94, r.ry * 0.90, true);
+  }
+
+  // Foreground bushes / trees along banks (drawn on #fg so overhanging leaves sit above water)
+  for (let i = 0; i < 46; i++) {
+    const x = rand() * W, y = rand() * H;
+    const cy = centerY(x), hw = halfWidth(x);
+    if (Math.abs(y - cy) < hw + 44) continue;
+    const r = 15 + rand() * 24;
+    const target = Math.abs(y - cy) < hw + 75 ? fc : bc;
+    target.fillStyle = 'rgba(38, 66, 44, 0.42)';
+    target.beginPath();
+    target.ellipse(x + 5, y + 11, r * 1.1, r * 0.72, 0, 0, Math.PI * 2);
+    target.fill();
+    for (let j = 0; j < 6; j++) {
+      const a = j * 1.05;
+      target.beginPath();
+      target.arc(x + Math.cos(a) * r * 0.42, y + Math.sin(a) * r * 0.30, r * 0.62, 0, Math.PI * 2);
+      target.fillStyle = j < 3 ? '#517a4d' : '#6b8e49';
+      target.fill();
+    }
+    target.beginPath();
+    target.arc(x - 4, y - 5, r * 0.46, 0, Math.PI * 2);
+    target.fillStyle = '#8aa85b';
+    target.fill();
+  }
+}
+
+// --- 3. Bake Control Map (depth, Euclidean shore+rock distance, rock upstream fade, waterMask) & River Flow Map ---
+function bakeControlAndFlowMaps() {
+  const ctrlData = new Uint8Array(CW * CH * 4);
+  const flowData = new Uint8Array(CW * CH * 4);
+  const maxFlowS = spline[SPLINE_N].flowS;
+  const maxShoreWorld = 36.0; // world px corresponding to shoreDist = 1.0
+
+  for (let py = 0; py < CH; py++) {
+    const wy = (py + 0.5) * (H / CH);
+    for (let px = 0; px < CW; px++) {
+      const wx = (px + 0.5) * (W / CW);
+      const k = (py * CW + px) * 4;
+
+      // Estimate nearest spline index around x, then refine locally
+      const approxIdx = Math.max(0, Math.min(SPLINE_N, Math.round(((wx + 40) / (W + 80)) * SPLINE_N)));
+      let bestIdx = approxIdx;
+      let bestD2 = 1e12;
+      const lo = Math.max(0, approxIdx - 14);
+      const hi = Math.min(SPLINE_N, approxIdx + 14);
+      for (let i = lo; i <= hi; i++) {
+        const dx = wx - spline[i].x;
+        const dy = wy - spline[i].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+      }
+
+      const sp = spline[bestIdx];
+      const dx = wx - sp.x;
+      const dy = wy - sp.y;
+      // Project onto tangent & normal for smooth sub-segment arc length & signed cross distance
+      const along = dx * sp.tx + dy * sp.ty;
+      const signedCross = dx * sp.nx + dy * sp.ny;
+      const absCross = Math.abs(signedCross);
+
+      const outerBankDist = sp.hw - absCross; // >0 inside river, <0 on dry bank
+      let waterMask = Math.max(0, Math.min(1, (outerBankDist + 2.5) / 5.0));
+
+      // Minimum distance to outer bank AND every mid-river rock
+      let minShoreDist = outerBankDist;
+      let rockFade = 1.0;
+
+      for (let i = 0; i < riverRocks.length; i++) {
+        const r = riverRocks[i];
+        const rdx = (wx - r.x) / r.rx;
+        const rdy = (wy - r.y) / r.ry;
+        const normR = Math.hypot(rdx, rdy);
+        const avgR = (r.rx + r.ry) * 0.5;
+        const rockDist = (normR - 0.96) * avgR;
+
+        if (rockDist < minShoreDist) minShoreDist = rockDist;
+        // Cut water mask inside dry stone core
+        if (rockDist < 2.0) {
+          const rockMask = Math.max(0, Math.min(1, (rockDist + 2.0) / 4.0));
+          waterMask = Math.min(waterMask, rockMask);
+        }
+
+        // Upstream rock fade ("迎水面：淡掉"): upstream is along -tangent
+        const relX = wx - r.x, relY = wy - r.y;
+        const projT = relX * sp.tx + relY * sp.ty; // negative = upstream
+        const projN = relX * sp.nx + relY * sp.ny;
+        if (projT < r.rx * 0.35 && projT > -r.rx * 2.4) {
+          const lat = Math.abs(projN) / (r.ry * 1.45);
+          if (lat < 1.0) {
+            const up = Math.max(0, Math.min(1, (-projT) / (r.rx * 2.1)));
+            const fadeAmt = (1.0 - lat * lat) * Math.sin(up * Math.PI) * 0.92;
+            rockFade = Math.min(rockFade, 1.0 - fadeAmt);
+          }
+        }
+      }
+
+      // Depth: 0 at bank/shallow, 1 in deep center (with subtle shallowing around rocks)
+      const bankDepth = Math.max(0, Math.min(1, outerBankDist / (sp.hw * 0.72)));
+      const rockShallow = Math.max(0, Math.min(1, minShoreDist / 38.0));
+      const depth = bankDepth * (0.45 + 0.55 * rockShallow);
+
+      // Alpha Padding: keep valid depth/shoreDist values even slightly outside waterMask
+      const shoreNorm = Math.max(0, Math.min(1, minShoreDist / maxShoreWorld));
+      ctrlData[k]     = Math.round(depth * 255);
+      ctrlData[k + 1] = Math.round(shoreNorm * 255);
+      ctrlData[k + 2] = Math.round(Math.max(0, Math.min(1, rockFade)) * 255);
+      ctrlData[k + 3] = Math.round(waterMask * 255);
+
+      // Flow map: 16-bit normalized flowS + centered flowV + speedNorm
+      const sVal = Math.max(0, Math.min(0.9999, (sp.flowS + along / sp.localSpeed) / maxFlowS));
+      const s16 = Math.floor(sVal * 65535);
+      const sHi = (s16 >> 8) & 255;
+      const sLo = s16 & 255;
+
+      // Centered cross coordinate in world units (normalized to 0..1 around 0.5)
+      const vCentered = Math.max(0, Math.min(1, 0.5 + signedCross / (H * 0.55)));
+      const speedNorm = Math.max(0, Math.min(1, (sp.localSpeed - 0.65) / 1.0));
+
+      flowData[k]     = sHi;
+      flowData[k + 1] = sLo;
+      flowData[k + 2] = Math.round(vCentered * 255);
+      flowData[k + 3] = Math.round(speedNorm * 255);
+    }
+  }
+  return { ctrlData, flowData };
+}
+
+// --- 4. Generate Seamless 512x512 RGB Noise Texture & 256x256 Sky Texture ---
+function makeTileableNoise(size) {
+  function tileVal(x, y, period, offset) {
+    const gx = Math.floor(x) % period;
+    const gy = Math.floor(y) % period;
+    const fx = x - Math.floor(x);
+    const fy = y - Math.floor(y);
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const h = (ix, iy) => {
+      const a = ((ix + period) % period) * 127.1 + ((iy + period) % period) * 311.7 + offset * 74.7;
+      return Math.abs(Math.sin(a) * 43758.5453) % 1;
+    };
+    const v00 = h(gx, gy), v10 = h(gx + 1, gy), v01 = h(gx, gy + 1), v11 = h(gx + 1, gy + 1);
+    const a = v00 + (v10 - v00) * ux;
+    const b = v01 + (v11 - v01) * ux;
+    return a + (b - a) * uy;
+  }
+  function fbm(u, v, basePeriod, offset) {
+    let sum = 0, amp = 0.55, per = basePeriod, norm = 0;
+    for (let o = 0; o < 3; o++) {
+      sum += tileVal(u * per, v * per, per, offset + o * 13.7) * amp;
+      norm += amp;
+      amp *= 0.5;
+      per *= 2;
+    }
+    return sum / norm;
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const k = (y * size + x) * 4;
+      data[k]     = Math.round(fbm(u, v, 8, 1.0) * 255);
+      data[k + 1] = Math.round(fbm(u, v, 12, 31.4) * 255);
+      data[k + 2] = Math.round(fbm(u, v, 16, 77.2) * 255);
+      data[k + 3] = 255;
+    }
+  }
+  return data;
+}
+
+function makeSkyTexture(size) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0, '#72b5e8');
+  g.addColorStop(0.55, '#a8d8f5');
+  g.addColorStop(1, '#7bbbe9');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft seamless cumulus clouds (wrapped across edges)
+  for (let i = 0; i < 28; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 24 + rand() * 44;
+    const ry = 12 + rand() * 20;
+    for (let ox = -size; ox <= size; ox += size) {
+      for (let oy = -size; oy <= size; oy += size) {
+        const rg = ctx.createRadialGradient(cx + ox, cy + oy, 2, cx + ox, cy + oy, rx);
+        rg.addColorStop(0, 'rgba(255, 255, 250, 0.34)');
+        rg.addColorStop(1, 'rgba(255, 255, 250, 0.0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(cx + ox, cy + oy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  return c;
+}
+
+// --- 5. Initialize WebGL ---
+paintScene();
+const { ctrlData, flowData } = bakeControlAndFlowMaps();
+const noiseData = makeTileableNoise(512);
+const skyCanvas = makeSkyTexture(256);
+
+const gl = viewCanvas.getContext('webgl', {
+  alpha: true,
+  premultipliedAlpha: false,
+  antialias: false,
+  preserveDrawingBuffer: true
+});
+
+function fail(msg) {
+  const el = document.getElementById('error');
+  el.style.display = 'block';
+  el.textContent = msg;
+  throw new Error(msg);
+}
+if (!gl) fail('当前浏览器未启用 WebGL，请在支持硬件加速的现代浏览器中打开。');
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(s));
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, 'attribute vec2 pos; void main(){ gl_Position = vec4(pos, 0.0, 1.0); }'));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, document.getElementById('frag').textContent));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+const posLoc = gl.getAttribLocation(prog, 'pos');
+gl.enableVertexAttribArray(posLoc);
+gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+function uploadTex(unit, source, w, h, repeat) {
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (source instanceof Uint8Array) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  } else {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  return tex;
+}
+
+uploadTex(0, bedCanvas, W, H, false);
+uploadTex(1, ctrlData, CW, CH, false);
+uploadTex(2, flowData, CW, CH, false);
+uploadTex(3, noiseData, 512, 512, true);
+uploadTex(4, skyCanvas, 256, 256, true);
+
+gl.uniform1i(gl.getUniformLocation(prog, 'u_bed'), 0);
+gl.uniform1i(gl.getUniformLocation(prog, 'u_ctrl'), 1);
+gl.uniform1i(gl.getUniformLocation(prog, 'u_flow'), 2);
+gl.uniform1i(gl.getUniformLocation(prog, 'u_noise'), 3);
+gl.uniform1i(gl.getUniformLocation(prog, 'u_sky'), 4);
+
+const loc = {
+  res: gl.getUniformLocation(prog, 'u_res'),
+  time: gl.getUniformLocation(prog, 'u_time'),
+  speed: gl.getUniformLocation(prog, 'u_speed'),
+  light: gl.getUniformLocation(prog, 'u_light'),
+  refract: gl.getUniformLocation(prog, 'u_refract'),
+  debug: gl.getUniformLocation(prog, 'u_debug'),
+  flagsA: gl.getUniformLocation(prog, 'u_flagsA'),
+  flagsB: gl.getUniformLocation(prog, 'u_flagsB'),
+  rings: gl.getUniformLocation(prog, 'u_rings[0]'),
+};
+
+// --- 6. Interactive State & Render Loop ---
+const layers = { tint: 1, sky: 1, refract: 1, sparkle: 1, caustic: 1, foam: 1, rockfade: 1 };
+let quality = 0.35;
+let paused = false;
+let simTime = 0;
+let lastNow = 0;
+let lastDraw = -1;
+let drawCount = 0;
+let reportAt = 0;
+let ringIdx = 0;
+const rings = new Float32Array(6 * 4);
+
+function resize() {
+  const r = viewCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  viewCanvas.width = Math.max(1, Math.round(r.width * dpr * quality));
+  viewCanvas.height = Math.max(1, Math.round(r.height * dpr * quality));
+  gl.viewport(0, 0, viewCanvas.width, viewCanvas.height);
+  lastDraw = -1;
+}
+new ResizeObserver(resize).observe(viewCanvas);
+
+document.getElementById('quality').onchange = (e) => { quality = +e.target.value; resize(); };
+document.getElementById('debugMode').onchange = () => { lastDraw = -1; };
+document.getElementById('speed').oninput = () => { lastDraw = -1; };
+document.getElementById('light').oninput = () => { lastDraw = -1; };
+document.getElementById('refract').oninput = () => { lastDraw = -1; };
+document.getElementById('pause').onclick = (e) => {
+  paused = !paused;
+  e.target.textContent = paused ? '继续' : '暂停';
+};
+
+document.getElementById('layerChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('.chip');
+  if (!btn) return;
+  const key = btn.dataset.layer;
+  layers[key] = layers[key] ? 0 : 1;
+  btn.classList.toggle('on', !!layers[key]);
+  lastDraw = -1;
+});
+
+viewCanvas.addEventListener('pointerdown', (e) => {
+  const r = viewCanvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  rings.set([x, y, simTime, 1.0], ringIdx * 4);
+  ringIdx = (ringIdx + 1) % 6;
+  lastDraw = -1;
+});
+
+function render(now) {
+  requestAnimationFrame(render);
+  const dt = lastNow ? Math.min((now - lastNow) / 1000, 0.1) : 0;
+  lastNow = now;
+  if (document.hidden) return;
+  if (!paused) simTime += dt;
+
+  const targetInterval = quality < 0.5 ? (1000 / 30) : (1000 / 60);
+  if (lastDraw < 0 || (!paused && now - lastDraw >= targetInterval - 0.5)) {
+    lastDraw = now;
+    gl.uniform2f(loc.res, viewCanvas.width, viewCanvas.height);
+    gl.uniform1f(loc.time, simTime);
+    gl.uniform1f(loc.speed, +document.getElementById('speed').value);
+    gl.uniform1f(loc.light, +document.getElementById('light').value);
+    gl.uniform1f(loc.refract, +document.getElementById('refract').value);
+    gl.uniform1f(loc.debug, +document.getElementById('debugMode').value);
+    gl.uniform4f(loc.flagsA, layers.tint, layers.sky, layers.refract, layers.sparkle);
+    gl.uniform4f(loc.flagsB, layers.caustic, layers.foam, layers.rockfade, 0.0);
+    gl.uniform4fv(loc.rings, rings);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawCount++;
+  }
+
+  if (now - reportAt > 1000) {
+    const hz = reportAt ? (drawCount * 1000 / (now - reportAt)).toFixed(0) : '0';
+    document.getElementById('stats').textContent =
+      `水面缓冲 ${viewCanvas.width}×${viewCanvas.height} · ${hz} 次/秒 · 1 draw/update`;
+    drawCount = 0;
+    reportAt = now;
+  }
+}
+
+resize();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

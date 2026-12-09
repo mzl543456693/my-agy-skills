@@ -11,6 +11,7 @@
 | Skill 名称 | 目录路径 | 适用场景 | 依赖 / 备注 |
 | :--- | :--- | :--- | :--- |
 | **`blender-3d-pipeline`** | [`skills/blender-3d-pipeline/`](./skills/blender-3d-pipeline/SKILL.md) | ① 从参考图/文字零成本用 Blender 无头脚本生成 3D 模型（`.blend`/`.glb`/`.obj`）+ Cycles 棚拍渲染 + 浏览器 360° 交互预览；<br>② 角色立绘 → ChatGPT 四视图拆切 → Tripo 3D → Blender VRM 角色管线 | 本地 Blender（未安装时自动下载便携版）；含 Windows (`slice_4view.ps1`) 与跨平台 Python (`slice_4view.py`) 自动裁图脚本 |
+| **`unity-2d-creek-water`** | [`skills/unity-2d-creek-water/`](./skills/unity-2d-creek-water/SKILL.md) | Unity 2D / 2.5D 高性能溪流水面原理与工程落地（弯道河道坐标、弧长流速加权、控制图/几何解析岸距、256² 天空倒影、两层波纹折射、峰值波光、Voronoi 焦散、石头迎水面淡化、URP 2D 接入与低清缓存选型） | 含完整工程文档 [`references/Unity-2D水面原理与制作.md`](./skills/unity-2d-creek-water/references/Unity-2D水面原理与制作.md) 与零依赖 WebGL 交互演示页 [`assets/index.html`](./skills/unity-2d-creek-water/assets/index.html) |
 
 ### 2. 完整插件包（`plugins/`）
 
