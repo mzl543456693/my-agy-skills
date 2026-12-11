@@ -1,0 +1,11 @@
+{
+  "base_url": "http://127.0.0.1:23333/v1",
+  "api_key": "YOUR_API_KEY_HERE",
+  "model": "qwen4-local",
+  "timeout": 90,
+  "connect_timeout": 3,
+  "max_input_chars": 96000,
+  "min_digest_chars": 12000,
+  "default_max_tokens": 2048,
+  "build_max_tokens": 8192
+}

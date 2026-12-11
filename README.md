@@ -12,6 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | **`blender-3d-pipeline`** | [`skills/blender-3d-pipeline/`](./skills/blender-3d-pipeline/SKILL.md) | ① 从参考图/文字零成本用 Blender 无头脚本生成 3D 模型（`.blend`/`.glb`/`.obj`）+ Cycles 棚拍渲染 + 浏览器 360° 交互预览；<br>② 角色立绘 → ChatGPT 四视图拆切 → Tripo 3D → Blender VRM 角色管线 | 本地 Blender（未安装时自动下载便携版）；含 Windows (`slice_4view.ps1`) 与跨平台 Python (`slice_4view.py`) 自动裁图脚本 |
 | **`unity-2d-creek-water`** | [`skills/unity-2d-creek-water/`](./skills/unity-2d-creek-water/SKILL.md) | Unity 2D / 2.5D 高性能溪流水面原理与工程落地（弯道河道坐标、弧长流速加权、控制图/几何解析岸距、256² 天空倒影、两层波纹折射、峰值波光、Voronoi 焦散、石头迎水面淡化、URP 2D 接入与低清缓存选型） | 含完整工程文档 [`references/Unity-2D水面原理与制作.md`](./skills/unity-2d-creek-water/references/Unity-2D水面原理与制作.md) 与零依赖 WebGL 交互演示页 [`assets/index.html`](./skills/unity-2d-creek-water/assets/index.html) |
+| **`qwen-offload`** | [`skills/qwen-offload/`](./skills/qwen-offload/SKILL.md) | 将耗 Token 工作卸载到本地 Qwen 网关（如 `qwen4-35b-a3b`）以节省云端 Token 并保护主上下文：<br>① **`digest` 上下文防火墙**：磁盘直读大日志/长文档/大 Diff（>12KB）输出紧凑摘要、多文件语义初筛、批量翻译/结构化提取；<br>② **`build` 大脑规划+本地施工**：按云端 `spec.md` 写白名单目标代码 → 自动跑验证命令并本地自愈重试 → 拼装含真实 diff 与测试结果的客观 `done.md` | 零第三方依赖 Python 标准库 CLI [`scripts/qwen_offload.py`](./skills/qwen-offload/scripts/qwen_offload.py)；首次使用在全局目录复制 [`config.example.json`](./skills/qwen-offload/config.example.json) 为 `config.json` 填入网关地址/API Key/模型 ID（已 `.gitignore`，不入库） |
 
 ### 2. 完整插件包（`plugins/`）
 

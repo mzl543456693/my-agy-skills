@@ -3,6 +3,7 @@
 .env.*
 *.key
 *.pem
+skills/qwen-offload/config.json
 
 # OS & Editor junk
 .DS_Store
