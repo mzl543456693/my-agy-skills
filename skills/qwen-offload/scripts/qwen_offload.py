@@ -93,6 +93,55 @@ def local_gpu_lock(lock_name: str = "qwen_offload.lock"):
         fh.close()
 
 
+def resolve_profile(cfg: Dict[str, Any], profile_name: Optional[str]) -> Dict[str, Any]:
+    """Merge a named profile (if configured) onto base cfg."""
+    resolved = dict(cfg)
+    profiles = cfg.get("profiles")
+    if isinstance(profiles, dict) and profiles:
+        chosen = profile_name or cfg.get("default_profile") or next(iter(profiles.keys()))
+        if chosen not in profiles:
+            raise ValueError(f"Unknown profile '{chosen}'. Available: {list(profiles.keys())}")
+        prof = profiles[chosen]
+        if isinstance(prof, dict):
+            resolved.update(prof)
+        resolved["active_profile"] = chosen
+    else:
+        resolved["active_profile"] = "default"
+    resolved["base_url"] = str(resolved.get("base_url", "")).rstrip("/")
+    return resolved
+
+
+def select_healthy_profile(cfg: Dict[str, Any], explicit_profile: Optional[str]) -> Dict[str, Any]:
+    """Probe primary profile; if unreachable and no explicit --profile was forced, fail over to fallback_profiles."""
+    profiles = cfg.get("profiles")
+    if explicit_profile or not (isinstance(profiles, dict) and profiles):
+        target = resolve_profile(cfg, explicit_profile)
+        quick_probe(target)
+        return target
+
+    order: List[str] = []
+    primary = cfg.get("default_profile") or next(iter(profiles.keys()))
+    order.append(primary)
+    for fb in cfg.get("fallback_profiles") or []:
+        if fb in profiles and fb not in order:
+            order.append(fb)
+
+    last_exc: Optional[Exception] = None
+    for name in order:
+        cand = resolve_profile(cfg, name)
+        try:
+            quick_probe(cand)
+            if name != primary:
+                eprint(f"[failover] Primary '{primary}' unavailable, switched to '{name}'.")
+            return cand
+        except (ConnectionError, RuntimeError) as exc:
+            last_exc = exc
+            eprint(f"[probe] Profile '{name}' unavailable: {exc}")
+    if last_exc:
+        raise last_exc
+    raise ConnectionError("No healthy Qwen profile available.")
+
+
 def load_config(args: argparse.Namespace) -> Dict[str, Any]:
     cfg: Dict[str, Any] = {
         "base_url": "http://127.0.0.1:23333/v1",
@@ -122,6 +171,10 @@ def load_config(args: argparse.Namespace) -> Dict[str, Any]:
                     cfg.update(data)
             except Exception as exc:
                 eprint(f"[warn] Failed to parse {path}: {exc}")
+
+    env_profile = os.environ.get("QWEN_PROFILE")
+    if env_profile and not getattr(args, "profile", None):
+        cfg["default_profile"] = env_profile
 
     env_map = {
         "QWEN_BASE_URL": ("base_url", str),
@@ -307,36 +360,56 @@ def chunk_text(text: str, max_chars: int) -> List[str]:
     return chunks
 
 
-def cmd_health(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
+def _probe_one_health(pcfg: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     t0 = time.time()
     try:
         _, models_resp = http_json(
-            f"{cfg['base_url']}/models",
-            cfg["api_key"],
-            timeout=int(cfg["connect_timeout"]),
+            f"{pcfg['base_url']}/models",
+            pcfg["api_key"],
+            timeout=int(pcfg["connect_timeout"]),
         )
     except ConnectionError as exc:
-        eprint(f"[health] FAIL: {exc}")
-        return 3
+        return 3, {"profile": pcfg["active_profile"], "ok": False, "base_url": pcfg["base_url"], "error": str(exc)}
     except RuntimeError as exc:
-        eprint(f"[health] HTTP ERROR: {exc}")
-        return 4
+        return 4, {"profile": pcfg["active_profile"], "ok": False, "base_url": pcfg["base_url"], "error": str(exc)}
 
     model_ids = [
         m.get("id") for m in (models_resp.get("data") or []) if isinstance(m, dict)
     ]
-    configured = cfg.get("model")
+    configured = pcfg.get("model")
     found = configured in model_ids if configured else bool(model_ids)
-    result = {
+    return (0 if found else 2), {
+        "profile": pcfg["active_profile"],
         "ok": found,
-        "base_url": cfg["base_url"],
+        "base_url": pcfg["base_url"],
         "configured_model": configured,
         "model_found": found,
         "available_models": model_ids,
         "elapsed_ms": int((time.time() - t0) * 1000),
     }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if found else 2
+
+
+def cmd_health(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
+    profiles = cfg.get("profiles")
+    if isinstance(profiles, dict) and profiles and not args.profile:
+        results = []
+        any_ok = False
+        for name in profiles.keys():
+            rc, info = _probe_one_health(resolve_profile(cfg, name))
+            if rc == 0:
+                any_ok = True
+            results.append(info)
+        print(json.dumps({"ok": any_ok, "default_profile": cfg.get("default_profile"), "profiles": results}, ensure_ascii=False, indent=2))
+        return 0 if any_ok else 3
+
+    try:
+        pcfg = resolve_profile(cfg, args.profile)
+    except ValueError as exc:
+        eprint(f"[health] {exc}")
+        return 2
+    rc, info = _probe_one_health(pcfg)
+    print(json.dumps(info, ensure_ascii=False, indent=2))
+    return rc
 
 
 def cmd_digest(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
@@ -354,7 +427,10 @@ def cmd_digest(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
         return 2
 
     try:
-        quick_probe(cfg)
+        cfg = select_healthy_profile(cfg, args.profile)
+    except ValueError as exc:
+        eprint(f"[digest] {exc}")
+        return 2
     except ConnectionError as exc:
         eprint(f"[digest] {exc}")
         return 3
@@ -547,7 +623,10 @@ def cmd_build(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
         return 2
 
     try:
-        quick_probe(cfg)
+        cfg = select_healthy_profile(cfg, args.profile)
+    except ValueError as exc:
+        eprint(f"[build] {exc}")
+        return 2
     except ConnectionError as exc:
         eprint(f"[build] {exc}")
         return 3
@@ -771,6 +850,7 @@ def cmd_build(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Offload digest/build tasks to local Qwen gateway.")
     p.add_argument("--config", help="Path to config.json override")
+    p.add_argument("--profile", help="Named profile from config.json (overrides default_profile)")
     p.add_argument("--base-url", help="Override OpenAI-compatible base URL")
     p.add_argument("--model", help="Override model ID")
     p.add_argument("--timeout", type=int, help="Override HTTP timeout seconds")

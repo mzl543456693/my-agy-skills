@@ -1,10 +1,22 @@
 {
-  "base_url": "http://127.0.0.1:23333/v1",
-  "api_key": "YOUR_API_KEY_HERE",
-  "model": "qwen4-local",
+  "default_profile": "primary",
+  "fallback_profiles": ["secondary"],
+  "profiles": {
+    "primary": {
+      "base_url": "http://127.0.0.1:8188/v1",
+      "api_key": "YOUR_PRIMARY_API_KEY",
+      "model": "qwen4-35b-a3b-ud-iq3_xxs",
+      "max_input_chars": 240000
+    },
+    "secondary": {
+      "base_url": "http://127.0.0.1:23333/v1",
+      "api_key": "YOUR_SECONDARY_API_KEY",
+      "model": "qwen4-local",
+      "max_input_chars": 96000
+    }
+  },
   "timeout": 90,
   "connect_timeout": 3,
-  "max_input_chars": 96000,
   "min_digest_chars": 12000,
   "default_max_tokens": 2048,
   "build_max_tokens": 8192

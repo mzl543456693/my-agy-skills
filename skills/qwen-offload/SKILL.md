@@ -95,10 +95,11 @@ python ~/.gemini/config/skills/qwen-offload/scripts/qwen_offload.py build `
 
 ## 4. Fail-Fast & Fallback Contract (Mandatory)
 
-Check gateway status anytime with:
+Check gateway status (checks all configured profiles by default, or pass `--profile <name>`) with:
 ```powershell
 python ~/.gemini/config/skills/qwen-offload/scripts/qwen_offload.py health
 ```
+If `fallback_profiles` is configured in `config.json`, `digest` and `build` automatically fail over to the backup gateway when the primary gateway is unreachable.
 
 Exit codes:
 - `0`: Success (and `--verify` passed).
